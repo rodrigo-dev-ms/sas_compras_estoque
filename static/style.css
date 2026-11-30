@@ -146,20 +146,31 @@ body {
     padding: 48px 40px;
 }
 
-.login-container h1 {
-    font-size: 1.65rem;
-    font-weight: 800;
-    margin-bottom: 8px;
+.login-container .login-logo {
+    display: block;
+    width: 100%;
+    max-width: 340px;
+    height: auto;
+    object-fit: contain;
+    margin: 0 auto 18px auto;
+}
+
+.login-container h1,
+.login-container .login-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 4px;
     text-align: center;
-    color: var(--text-primary);
-    letter-spacing: -0.5px;
+    color: var(--text-secondary);
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
 }
 
 .login-container .login-subtitle {
     text-align: center;
     color: var(--text-muted);
-    font-size: 0.85rem;
-    margin-bottom: 32px;
+    font-size: 0.8rem;
+    margin-bottom: 28px;
 }
 
 .login-container form {
