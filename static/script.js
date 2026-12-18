@@ -1237,6 +1237,215 @@ function injetarDadosPDF(dadosOS = null) {
 }
 
 /**
+ * Verifica se o conteúdo interno de uma .pdf-page ultrapassa sua altura útil A4.
+ * @param {HTMLElement} page
+ * @returns {boolean}
+ */
+function _paginaTransborda(page) {
+    return page.scrollHeight > page.clientHeight + 1;
+}
+
+/**
+ * Cria uma folha A4 de continuação (.pdf-page.pdf-page--cont) com:
+ * - Cabeçalho compacto institucional (O.S. + CONTINUAÇÃO)
+ * - Título da lista e <thead> clonados da página 1
+ * - <tbody> vazio para receber os itens restantes
+ * - Rodapé institucional clonado da página 1
+ * @param {HTMLElement} template
+ * @param {HTMLElement} pagina1
+ * @returns {HTMLElement}
+ */
+function _criarPaginaContinuacao(template, pagina1) {
+    const osNum = document.getElementById('print-os-numero')?.textContent?.trim() || '—';
+
+    const page = document.createElement('div');
+    page.className = 'pdf-page pdf-page--cont';
+
+    // Cabeçalho compacto
+    const contHeader = document.createElement('div');
+    contHeader.className = 'pdf-cont-header';
+
+    const brand = document.createElement('span');
+    brand.className = 'pdf-cont-brand';
+    brand.textContent = 'QUICKER TELECOM';
+
+    const info = document.createElement('span');
+    info.className = 'pdf-cont-info';
+    info.textContent = `ORDEM DE SERVIÇO ${osNum} • CONTINUAÇÃO`;
+
+    contHeader.appendChild(brand);
+    contHeader.appendChild(info);
+    page.appendChild(contHeader);
+
+    // Corpo com título da tabela e cabeçalho repetido
+    const body = document.createElement('div');
+    body.className = 'pdf-body-section';
+
+    const secHeader = document.createElement('div');
+    secHeader.className = 'pdf-section-header';
+
+    const bullet = document.createElement('span');
+    bullet.className = 'pdf-section-bullet';
+
+    const secTitle = document.createElement('span');
+    secTitle.className = 'pdf-section-title-text';
+    secTitle.textContent = 'LISTA DE MATERIAIS E EQUIPAMENTOS (CONTINUAÇÃO)';
+
+    secHeader.appendChild(bullet);
+    secHeader.appendChild(secTitle);
+    body.appendChild(secHeader);
+
+    const table = document.createElement('table');
+    table.className = 'pdf-table-items';
+
+    const theadOriginal = pagina1.querySelector('.pdf-table-items thead');
+    if (theadOriginal) {
+        table.appendChild(theadOriginal.cloneNode(true));
+    }
+    const tbody = document.createElement('tbody');
+    table.appendChild(tbody);
+    body.appendChild(table);
+
+    page.appendChild(body);
+
+    // Rodapé institucional da folha
+    const footerOriginal = pagina1.querySelector('.pdf-page-footer');
+    if (footerOriginal) {
+        page.appendChild(footerOriginal.cloneNode(true));
+    }
+
+    template.appendChild(page);
+    return page;
+}
+
+/**
+ * Restaura o template PDF ao estado original de folha única (página 1),
+ * devolvendo observações e assinaturas e removendo páginas de continuação.
+ * @param {HTMLElement} template
+ */
+function _resetarPaginacaoPDF(template) {
+    const pagina1    = template.querySelector('.pdf-page');
+    if (!pagina1) return;
+
+    const body1      = pagina1.querySelector('.pdf-body-section');
+    const footer1    = pagina1.querySelector('.pdf-page-footer');
+    const obsBox     = template.querySelector('.pdf-obs-box');
+    const signatures = template.querySelector('.pdf-signatures');
+
+    if (obsBox && body1 && obsBox.parentNode !== body1) {
+        body1.appendChild(obsBox);
+    }
+    if (signatures && footer1 && signatures.parentNode !== pagina1) {
+        pagina1.insertBefore(signatures, footer1);
+    }
+
+    template.querySelectorAll('.pdf-page--cont').forEach((p) => p.remove());
+
+    const pageNum1 = pagina1.querySelector('.pdf-page-num');
+    if (pageNum1) pageNum1.textContent = 'Página 1 de 1';
+}
+
+/**
+ * Distribui dinamicamente os itens da tabela, observações e assinaturas
+ * em folhas A4 independentes (.pdf-page), garantindo respiro visual em todas
+ * as páginas e ancorando as assinaturas sempre na base da última folha.
+ * @param {HTMLElement} template
+ * @returns {HTMLElement[]} Lista ordenada das folhas A4 prontas para captura.
+ */
+function _paginarPDF(template) {
+    const pagina1 = template.querySelector('.pdf-page');
+    if (!pagina1) return [template];
+
+    // Se tudo já couber na folha 1, não precisa paginar
+    if (!_paginaTransborda(pagina1)) {
+        const pageNum = pagina1.querySelector('.pdf-page-num');
+        if (pageNum) pageNum.textContent = 'Página 1 de 1';
+        return [pagina1];
+    }
+
+    const tbody1     = document.getElementById('print-tbody-materiais');
+    const obsBox     = template.querySelector('.pdf-obs-box');
+    const signatures = template.querySelector('.pdf-signatures');
+
+    // Retira fechamento temporariamente para distribuir os itens com precisão
+    if (obsBox) obsBox.remove();
+    if (signatures) signatures.remove();
+
+    const linhas = tbody1 ? Array.from(tbody1.querySelectorAll('tr')) : [];
+    if (tbody1) tbody1.innerHTML = '';
+
+    let paginaAtual = pagina1;
+    let tbodyAtual  = tbody1;
+
+    for (const tr of linhas) {
+        if (!tbodyAtual) break;
+        tbodyAtual.appendChild(tr);
+
+        if (_paginaTransborda(paginaAtual)) {
+            const podeMover = tbodyAtual.children.length > 1 || paginaAtual === pagina1;
+            if (podeMover) {
+                tbodyAtual.removeChild(tr);
+                paginaAtual = _criarPaginaContinuacao(template, pagina1);
+                tbodyAtual  = paginaAtual.querySelector('.pdf-table-items tbody');
+                tbodyAtual.appendChild(tr);
+            }
+        }
+    }
+
+    // Insere observações e assinaturas na última página atual
+    const inserirFechamento = (page) => {
+        const body   = page.querySelector('.pdf-body-section');
+        const footer = page.querySelector('.pdf-page-footer');
+        if (obsBox && body) body.appendChild(obsBox);
+        if (signatures && footer) page.insertBefore(signatures, footer);
+    };
+
+    inserirFechamento(paginaAtual);
+
+    // Se o fechamento não couber na última página, cria nova página trazendo junto
+    // o último item (evita página final órfã só com assinaturas)
+    if (_paginaTransborda(paginaAtual)) {
+        if (obsBox) obsBox.remove();
+        if (signatures) signatures.remove();
+
+        const paginaAnterior = paginaAtual;
+        const tbodyAnterior  = tbodyAtual;
+        const novaPagina     = _criarPaginaContinuacao(template, pagina1);
+        const novoTbody      = novaPagina.querySelector('.pdf-table-items tbody');
+
+        let itemMovido = null;
+        if (tbodyAnterior && tbodyAnterior.children.length > 1) {
+            itemMovido = tbodyAnterior.lastElementChild;
+            novoTbody.appendChild(itemMovido);
+        } else {
+            // Sem item para mover: remove cabeçalho/tabela vazios da nova folha
+            novaPagina.querySelector('.pdf-section-header')?.remove();
+            novaPagina.querySelector('.pdf-table-items')?.remove();
+        }
+
+        inserirFechamento(novaPagina);
+
+        // Salvaguarda: se observação muito longa + item movido ainda transbordarem,
+        // devolve o item à página anterior e deixa a folha final dedicada ao fechamento
+        if (_paginaTransborda(novaPagina) && itemMovido && tbodyAnterior) {
+            tbodyAnterior.appendChild(itemMovido);
+            novaPagina.querySelector('.pdf-section-header')?.remove();
+            novaPagina.querySelector('.pdf-table-items')?.remove();
+        }
+    }
+
+    // Atualiza numeração "Página X de N" em todas as folhas
+    const paginas = Array.from(template.querySelectorAll('.pdf-page'));
+    const total   = paginas.length;
+    paginas.forEach((p, idx) => {
+        const numEl = p.querySelector('.pdf-page-num');
+        if (numEl) numEl.textContent = `Página ${idx + 1} de ${total}`;
+    });
+
+    return paginas;
+}
+
+/**
  * Exporta o documento formal como PDF a partir do #pdf-print-template.
  * Dispara a geração de forma silenciosa sem alterar os dados da tela principal.
  * @param {object|null} [dadosOS=null] — Objeto da O.S. para injeção direta sem afetar tela.
@@ -1252,18 +1461,19 @@ async function exportarPDF(dadosOS = null) {
         return;
     }
 
-    // 1. Injetar dados no template (diretamente do objeto da O.S. ou do formulário)
+    // 1. Garantir estado limpo de página única e injetar dados da O.S.
+    _resetarPaginacaoPDF(template);
     injetarDadosPDF(dadosOS);
 
-    // 2. Ocultar interface temporariamente e exibir template limpo
+    // 2. Ocultar interface temporariamente e exibir template para medição real do DOM
     if (container) container.style.display = 'none';
     if (navbar)    navbar.style.display    = 'none';
     template.style.display = 'block';
 
-    // 3. Forçar rolagem para o topo para evitar que o html2canvas capture o canvas deslocado
+    // 3. Forçar rolagem para o topo para evitar captura deslocada pelo html2canvas
     window.scrollTo(0, 0);
 
-    // 4. Configurações de exportação do PDF (Paradigma Estrito)
+    // 4. Configurações de exportação do PDF (1 .pdf-page = 1 folha A4 exata)
     const dataHoje = new Date().toISOString().slice(0, 10);
     const osId = dadosOS?.id || solicitacaoAtualId;
     const osIdentificador = osId ? `_OS_${String(osId).padStart(3, '0')}` : '';
@@ -1277,9 +1487,9 @@ async function exportarPDF(dadosOS = null) {
             backgroundColor: '#ffffff',
             logging: false,
             width: 794,
-            height: 1122,
+            height: 1120,
             windowWidth: 794,
-            windowHeight: 1122,
+            windowHeight: 1120,
             x: 0,
             y: 0,
             scrollX: 0,
@@ -1289,13 +1499,29 @@ async function exportarPDF(dadosOS = null) {
     };
 
     try {
-        await html2pdf().set(opt).from(template).save();
+        const paginas = _paginarPDF(template);
+        let worker = html2pdf().set(opt).from(paginas[0]).toPdf();
+
+        for (const pagina of paginas.slice(1)) {
+            worker = worker
+                .get('pdf')
+                .then((pdf) => {
+                    pdf.addPage();
+                })
+                .from(pagina)
+                .toContainer()
+                .toCanvas()
+                .toPdf();
+        }
+
+        await worker.save();
         _mostrarToast('PDF exportado com sucesso!', 'success');
     } catch (err) {
         console.error('[exportarPDF] Erro ao gerar PDF:', err);
         _mostrarToast('Falha ao exportar PDF.', 'error');
     } finally {
-        // 4. Restaurar a visualização da tela principal intacta
+        // 5. Restaurar o template ao estado original e devolver a tela principal intacta
+        _resetarPaginacaoPDF(template);
         template.style.display = 'none';
         if (container) container.style.display = '';
         if (navbar)    navbar.style.display    = '';

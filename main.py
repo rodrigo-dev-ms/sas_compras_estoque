@@ -171,6 +171,7 @@ def _requer_admin(
 
 
 @app.get("/", response_class=HTMLResponse)
+@app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request) -> HTMLResponse:
     """Renderiza a página de login."""
     return templates.TemplateResponse("login.html", {"request": request})

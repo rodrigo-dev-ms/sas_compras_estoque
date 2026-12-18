@@ -365,6 +365,8 @@
          TEMPLATE DE IMPRESSÃO / EXPORTAÇÃO PDF (DOCUMENTO FORMAL EM PAPEL)
          ══════════════════════════════════════════════════════════════════════ -->
     <div id="pdf-print-template" style="display: none;">
+        <!-- Página 1 (folha A4). Páginas de continuação são geradas via JS (_paginarPDF) -->
+        <div class="pdf-page">
 
             <!-- TOPO: Tarja escura ponta a ponta (100% de largura) -->
             <div class="pdf-header-section">
@@ -460,8 +462,8 @@
 
             </div><!-- /.pdf-body-section -->
 
-            <!-- RODAPÉ: Assinaturas fixadas na base (position: absolute bottom) -->
-            <div class="pdf-footer-section">
+            <!-- ASSINATURAS: sempre na base da última página -->
+            <div class="pdf-signatures">
                 <table class="pdf-table-signatures">
                     <tr>
                         <td class="pdf-signature-cell">
@@ -481,9 +483,17 @@
                         </td>
                     </tr>
                 </table>
-                <div class="pdf-footer-stamp">Quicker Compras &bull; Sistema de Gestão de Estoque &bull; Documento Oficial &bull; Página 1 de 1</div>
-            </div><!-- /.pdf-footer-section -->
+            </div><!-- /.pdf-signatures -->
 
+            <!-- RODAPÉ DA FOLHA: presente em todas as páginas -->
+            <div class="pdf-page-footer">
+                <div class="pdf-footer-stamp">
+                    <span>Quicker Compras &bull; Sistema de Gestão de Estoque &bull; Documento Oficial</span>
+                    <span class="pdf-page-num">Página 1 de 1</span>
+                </div>
+            </div>
+
+        </div><!-- /.pdf-page -->
     </div><!-- /#pdf-print-template -->
 
     <script src="/static/script.js"></script>
